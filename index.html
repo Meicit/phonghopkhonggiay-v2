@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Đại Biểu - UBND</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .meeting-card { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .meeting-card:active { transform: scale(0.98); }
+        body { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans min-h-screen flex flex-col">
+    
+    <!-- HEADER -->
+    <header class="bg-blue-900 text-white p-4 shadow-lg sticky top-0 z-40 border-b border-blue-700/50">
+        <div class="max-w-3xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <button id="back-btn" onclick="showMeetings()" class="hidden bg-blue-800/80 hover:bg-blue-700 p-2.5 rounded-2xl active:scale-90 transition border border-blue-600/50 shadow">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+                <div>
+                    <span class="text-[10px] text-blue-200 uppercase tracking-widest font-bold block">Phòng Họp Không Giấy</span>
+                    <h1 class="font-extrabold text-base md:text-lg tracking-tight truncate max-w-[220px] sm:max-w-xs" id="header-title">Danh sách phiên họp</h1>
+                </div>
+            </div>
+            
+            <button onclick="refreshCurrentView()" class="bg-white/10 hover:bg-white/20 active:scale-95 text-white px-3.5 py-2 rounded-xl text-xs font-semibold backdrop-blur-md transition flex items-center gap-2 border border-white/20 shadow-sm">
+                <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span class="hidden sm:inline">Tải lại</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- CONTENT -->
+    <main class="container mx-auto p-4 max-w-3xl flex-1">
+        <!-- Màn hình 1: Danh sách cuộc họp -->
+        <div id="meeting-container" class="grid grid-cols-1 gap-3.5 py-2">
+            <div class="text-center text-slate-400 py-16 flex flex-col items-center gap-3">
+                <div class="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                <p class="text-xs font-medium italic">Đang tải danh sách phiên họp...</p>
+            </div>
+        </div>
+
+        <!-- Màn hình 2: Danh sách tài liệu -->
+        <div id="document-container" class="hidden space-y-4 animate-in fade-in duration-200">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden">
+                <div class="bg-slate-50/80 px-6 py-3.5 border-b border-slate-200/60 flex justify-between items-center">
+                    <span class="text-[11px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        Tài liệu phiên họp (Theo thứ tự trình bày)
+                    </span>
+                    <span id="doc-count" class="bg-blue-100 text-blue-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">0 tài liệu</span>
+                </div>
+                
+                <div id="file-list" class="divide-y divide-slate-100">
+                    <!-- Danh sách tài liệu chèn tự động -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL PREVIEW PDF -->
+    <div id="preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex flex-col transition-opacity duration-300">
+        <div class="bg-white px-4 py-3 flex justify-between items-center border-b border-slate-200 shadow-md">
+            <div class="flex items-center gap-2 truncate pr-4">
+                <span class="bg-red-100 text-red-600 p-1.5 rounded-lg text-xs font-black">PDF</span>
+                <span id="preview-title" class="font-bold text-sm text-slate-800 truncate">Tài liệu</span>
+            </div>
+            <button onclick="closePreview()" class="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-xl text-xs font-bold uppercase shadow-md active:scale-95 transition-all flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+                Đóng
+            </button>
+        </div>
+        <div class="flex-1 bg-slate-200 relative">
+            <div id="modal-loader" class="absolute inset-0 flex items-center justify-center bg-slate-100 z-10">
+                <div class="flex flex-col items-center gap-2">
+                    <div class="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                    <span class="text-xs text-slate-500 font-medium">Đang tải tài liệu...</span>
+                </div>
+            </div>
+            <iframe id="preview-frame" src="" class="w-full h-full border-0 relative z-20" onload="document.getElementById('modal-loader').classList.add('hidden')"></iframe>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://nohfiysijxwnuhakodvy.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vaGZpeXNpanh3bnVoYWtvZHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NjkzMjQsImV4cCI6MjA5MTQ0NTMyNH0.eG6JTSuNm6bDd2fs8YfNLo3zcyR2fKChrtNXoz4LKNU';
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let currentMeetingName = null;
+
+        async function loadMeetings() {
+            const container = document.getElementById('meeting-container');
+            const { data, error } = await _supabase.from('documents').select('meeting_name');
+            
+            if (error || !data) {
+                container.innerHTML = "<p class='text-center text-red-500 py-10 text-sm'>Không thể kết nối dữ liệu.</p>";
+                return;
+            }
+
+            const uniqueMeetings = [...new Set(data.map(item => item.meeting_name))].filter(Boolean);
+            
+            if (uniqueMeetings.length === 0) {
+                container.innerHTML = "<div class='text-center text-slate-400 py-16'><p class='text-base font-semibold'>Chưa có phiên họp nào.</p></div>";
+                return;
+            }
+
+            container.innerHTML = uniqueMeetings.map(m => `
+                <div onclick="openMeeting('${m}')" class="meeting-card bg-white p-5 rounded-2xl shadow-sm border border-slate-200/90 flex justify-between items-center cursor-pointer hover:border-blue-500 hover:shadow-md">
+                    <div class="flex items-center gap-4">
+                        <div class="bg-blue-50 p-3.5 rounded-2xl text-blue-600 border border-blue-100">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-800 text-base leading-snug">${m}</h3>
+                            <span class="text-[11px] text-slate-400 font-medium">Nhấn để xem danh sách tài liệu</span>
+                        </div>
+                    </div>
+                    <div class="text-slate-300">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
+                        </svg>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function openMeeting(meetingName) {
+            currentMeetingName = meetingName;
+            document.getElementById('header-title').innerText = meetingName;
+            document.getElementById('back-btn').classList.remove('hidden');
+            document.getElementById('meeting-container').classList.add('hidden');
+            document.getElementById('document-container').classList.remove('hidden');
+
+            const list = document.getElementById('file-list');
+            list.innerHTML = "<div class='p-10 text-center text-slate-400 text-xs italic'>Đang tải tài liệu...</div>";
+
+            // SẮP XẾP ƯU TIÊN THEO sort_order TĂNG DẦN
+            const { data, error } = await _supabase
+                .from('documents')
+                .select('*')
+                .eq('meeting_name', meetingName)
+                .order('sort_order', { ascending: true, nullsFirst: false })
+                .order('created_at', { ascending: true });
+
+            if (error || !data || data.length === 0) {
+                list.innerHTML = "<div class='p-10 text-center text-slate-400 italic text-sm'>Không có tài liệu nào.</div>";
+                document.getElementById('doc-count').innerText = "0 tài liệu";
+                return;
+            }
+
+            document.getElementById('doc-count').innerText = `${data.length} tài liệu`;
+
+            list.innerHTML = data.map((f, index) => `
+                <div class="flex justify-between items-center p-4 sm:p-5 hover:bg-slate-50/80 transition-colors gap-3">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <span class="w-7 h-7 rounded-full bg-blue-50 text-blue-700 text-xs font-black flex items-center justify-center shrink-0 border border-blue-100">
+                            ${(index + 1).toString().padStart(2, '0')}
+                        </span>
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 text-sm truncate leading-snug">${f.name}</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5">Thứ tự hiển thị: #${index + 1}</p>
+                        </div>
+                    </div>
+                    <button onclick="openPreview('${f.url}', '${f.name.replace(/'/g, "\\'")}')" class="shrink-0 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm active:scale-95 transition-all flex items-center gap-1.5">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        <span>Xem</span>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function showMeetings() {
+            currentMeetingName = null;
+            document.getElementById('header-title').innerText = "Danh sách phiên họp";
+            document.getElementById('back-btn').classList.add('hidden');
+            document.getElementById('meeting-container').classList.remove('hidden');
+            document.getElementById('document-container').classList.add('hidden');
+            loadMeetings();
+        }
+
+        function refreshCurrentView() {
+            const icon = document.getElementById('refresh-icon');
+            icon.classList.add('animate-spin');
+            setTimeout(() => icon.classList.remove('animate-spin'), 600);
+            
+            if (currentMeetingName) {
+                openMeeting(currentMeetingName);
+            } else {
+                loadMeetings();
+            }
+        }
+
+        window.openPreview = (url, name) => {
+            document.getElementById('preview-title').innerText = name;
+            document.getElementById('modal-loader').classList.remove('hidden');
+            document.getElementById('preview-frame').src = `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`;
+            document.getElementById('preview-modal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        };
+
+        window.closePreview = () => {
+            document.getElementById('preview-modal').classList.add('hidden');
+            document.getElementById('preview-frame').src = "";
+            document.body.style.overflow = 'auto';
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closePreview();
+        });
+
+        loadMeetings();
+    </script>
+</body>
+</html>
